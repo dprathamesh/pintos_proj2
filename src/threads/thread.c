@@ -11,6 +11,7 @@
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
+#include "threads/malloc.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -178,11 +179,26 @@ thread_create (const char *name, int priority,
   t = palloc_get_page (PAL_ZERO);
   if (t == NULL)
     return TID_ERROR;
-
+  
   /* Initialize thread. */
   init_thread (t, name, priority);
   tid = t->tid = allocate_tid ();
-
+  
+  /* Create child_process structure AFTER tid is assigned */
+  struct child_process *cp = malloc (sizeof (struct child_process));
+  if (cp != NULL)
+    {
+      cp->tid = t->tid;
+      cp->exit_status = -1;
+      cp->exited = false;
+      cp->waited_on = false;
+      cp->load_success = false;
+      sema_init (&cp->wait_sema, 0);
+      sema_init (&cp->load_sema, 0);
+      t->cp = cp;
+      list_push_back (&thread_current ()->children, &cp->elem);
+    }
+  
   /* Stack frame for kernel_thread(). */
   kf = alloc_frame (t, sizeof *kf);
   kf->eip = NULL;
@@ -467,6 +483,16 @@ init_thread (struct thread *t, const char *name, int priority)
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
   intr_set_level (old_level);
+ 
+  /* Initialize process management fields */
+  list_init (&t->children);
+#ifdef USERPROG
+  list_init (&t->file_descriptors);
+  t->executable = NULL;
+#endif
+  t->cp = NULL;
+ //sema_init (&t->load_sema, 0);
+ // t->load_success = false;
 }
 
 /* Allocates a SIZE-byte frame at the top of thread T's stack and

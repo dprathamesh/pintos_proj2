@@ -1,0 +1,91 @@
+#include "userprog/syscall.h"
+#include <stdio.h>
+#include <syscall-nr.h>
+#include <string.h>
+#include "threads/interrupt.h"
+#include "threads/thread.h"
+#include "threads/vaddr.h"
+#include "devices/shutdown.h"
+#include "filesys/filesys.h"
+#include "filesys/file.h"
+#include "userprog/process.h"
+#include "devices/input.h"
+#include "threads/malloc.h"
+#include "userprog/pagedir.h"
+
+static void syscall_handler (struct intr_frame *);
+static void check_user_ptr (const void *ptr);
+
+void
+syscall_init (void)
+{
+  intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
+}
+
+/* Check if a user pointer is valid */
+static void
+check_user_ptr (const void *ptr)
+{
+  if (ptr == NULL || !is_user_vaddr (ptr) ||
+      pagedir_get_page (thread_current()->pagedir, ptr) == NULL)
+    {
+      printf ("%s: exit(-1)\n", thread_current()->name);
+      thread_exit ();
+    }
+}
+
+static void
+syscall_handler (struct intr_frame *f)
+{
+  int *esp = (int *)f->esp;
+
+  check_user_ptr (esp);
+
+  int syscall_number = *esp;
+
+  switch (syscall_number)
+    {
+    case SYS_HALT:
+      shutdown_power_off ();
+      break;
+
+    case SYS_EXIT:
+      check_user_ptr (esp + 1);
+      {
+        int status = *(esp + 1);
+        struct thread *cur = thread_current ();
+        if (cur->cp != NULL)
+          cur->cp->exit_status = status;
+        printf ("%s: exit(%d)\n", cur->name, status);
+        thread_exit ();
+      }
+      break;
+
+    case SYS_WRITE:
+      check_user_ptr (esp + 1);
+      check_user_ptr (esp + 2);
+      check_user_ptr (esp + 3);
+      {
+        int fd = *(esp + 1);
+        const void *buffer = (const void *)*(esp + 2);
+        unsigned size = *(esp + 3);
+        check_user_ptr (buffer);
+
+        if (fd == 1)  /* stdout */
+          {
+            putbuf (buffer, size);
+            f->eax = size;
+          }
+        else
+          {
+            f->eax = -1;
+          }
+      }
+      break;
+
+    default:
+      printf ("Unknown system call: %d\n", syscall_number);
+      thread_exit ();
+      break;
+    }
+}

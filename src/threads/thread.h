@@ -2,9 +2,9 @@
 #define THREADS_THREAD_H
 
 #include <debug.h>
-#include <list.h>
 #include <stdint.h>
-
+#include <list.h>
+#include "threads/synch.h"
 /* States in a thread's life cycle. */
 enum thread_status
   {
@@ -96,10 +96,22 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
+    struct list file_descriptors;
+    struct file *executable;
 #endif
 
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
+ 
+
+   /* Process management */
+    struct list children;              /* List of child_process structures */
+    struct child_process *cp;          /* This thread's child_process info */
+    
+    //struct semaphore load_sema;        /* For exec to wait until load completes */
+    //bool load_success;
+
+
   };
 
 /* If false (default), use round-robin scheduler.

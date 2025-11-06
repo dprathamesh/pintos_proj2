@@ -278,6 +278,7 @@ parse_options (char **argv)
 }
 
 /* Runs the task specified in ARGV[1]. */
+
 static void
 run_task (char **argv)
 {
@@ -286,10 +287,12 @@ run_task (char **argv)
   printf ("Executing '%s':\n", task);
 #ifdef USERPROG
   process_wait (process_execute (task));
+  printf ("Execution of '%s' complete.\n", task);
+  shutdown_power_off ();  /* ADD THIS LINE */
 #else
   run_test (task);
-#endif
   printf ("Execution of '%s' complete.\n", task);
+#endif
 }
 
 /* Executes all of the actions specified in ARGV[]
